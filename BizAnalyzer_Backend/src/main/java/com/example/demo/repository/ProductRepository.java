@@ -12,12 +12,14 @@ import java.util.List;
 public interface ProductRepository extends JpaRepository<Product, Long> {
 
     Page<Product> findByActiveTrue(Pageable pageable);
+
+    long countByActiveTrue();
     
     Page<Product> findByCategoryAndActiveTrue(String category, Pageable pageable);
 
     List<Product> findByCategory(String category);
 
-    List<Product> findByNameContainingIgnoreCase(String name);
+    List<Product> findByNameContainingIgnoreCaseAndActiveTrue(String name);
 
     @Query("SELECT p FROM Product p WHERE p.stockQuantity <= p.lowStockThreshold AND p.active = true")
     List<Product> findLowStockProducts();

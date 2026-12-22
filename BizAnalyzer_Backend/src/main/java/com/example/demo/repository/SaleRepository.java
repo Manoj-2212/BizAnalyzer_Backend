@@ -18,6 +18,8 @@ public interface SaleRepository extends JpaRepository<Sale, Long> {
 
     Page<Sale> findByIsDeletedFalse(Pageable pageable);
 
+    long countByIsDeletedFalse();
+
     List<Sale> findByCustomerNameContainingIgnoreCase(String customerName);
     
     @Query("SELECT SUM(s.totalAmount) FROM Sale s WHERE s.isDeleted = false")
@@ -26,30 +28,30 @@ public interface SaleRepository extends JpaRepository<Sale, Long> {
     @Query("SELECT SUM(s.profit) FROM Sale s WHERE s.isDeleted = false")
     BigDecimal getTotalLifetimeProfit();
 
-    @Query("SELECT SUM(s.totalAmount) FROM Sale s WHERE s.saleDate BETWEEN :start AND :end")
+    @Query("SELECT SUM(s.totalAmount) FROM Sale s WHERE s.isDeleted = false AND s.saleDate BETWEEN :start AND :end")
     BigDecimal getTotalRevenue(
         @Param("start") LocalDateTime start,
         @Param("end") LocalDateTime end
     );
 
-    @Query("SELECT SUM(s.profit) FROM Sale s WHERE s.saleDate BETWEEN :start AND :end")
+    @Query("SELECT SUM(s.profit) FROM Sale s WHERE s.isDeleted = false AND s.saleDate BETWEEN :start AND :end")
     BigDecimal getTotalProfit(
         @Param("start") LocalDateTime start,
         @Param("end") LocalDateTime end
     );
 
-    @Query("SELECT COUNT(s) FROM Sale s WHERE s.saleDate BETWEEN :start AND :end")
+    @Query("SELECT COUNT(s) FROM Sale s WHERE s.isDeleted = false AND s.saleDate BETWEEN :start AND :end")
     Long countSales(
         @Param("start") LocalDateTime start,
         @Param("end") LocalDateTime end
     );
 
-    @Query("SELECT si.product.name, SUM(si.quantity) as qty FROM SaleItem si GROUP BY si.product.name ORDER BY qty DESC")
+    @Query("SELECT si.product.name, SUM(si.quantity) as qty FROM SaleItem si WHERE si.sale.isDeleted = false GROUP BY si.product.name ORDER BY qty DESC")
     List<Object[]> findBestSellers();
 
-    @Query("SELECT MONTH(s.saleDate), SUM(s.totalAmount) FROM Sale s WHERE YEAR(s.saleDate) = :year GROUP BY MONTH(s.saleDate) ORDER BY MONTH(s.saleDate)")
+    @Query("SELECT MONTH(s.saleDate), SUM(s.totalAmount) FROM Sale s WHERE s.isDeleted = false AND YEAR(s.saleDate) = :year GROUP BY MONTH(s.saleDate) ORDER BY MONTH(s.saleDate)")
     List<Object[]> getMonthlySales(@Param("year") int year);
 
-    @Query("SELECT MONTH(s.saleDate), SUM(s.profit) FROM Sale s WHERE YEAR(s.saleDate) = :year GROUP BY MONTH(s.saleDate) ORDER BY MONTH(s.saleDate)")
+    @Query("SELECT MONTH(s.saleDate), SUM(s.profit) FROM Sale s WHERE s.isDeleted = false AND YEAR(s.saleDate) = :year GROUP BY MONTH(s.saleDate) ORDER BY MONTH(s.saleDate)")
     List<Object[]> getMonthlyProfit(@Param("year") int year);
 }
