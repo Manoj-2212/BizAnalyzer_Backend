@@ -69,11 +69,8 @@ public class ChatController {
                     + "Give clear, practical, concise answers in plain text or simple markdown lists, without tables. "
                     + "Amounts are in Indian rupees. Use the business figures below when they help, and say so when "
                     + "a question needs data that is not there. Never invent figures. For tax or legal matters, give "
-                    + "general information and recommend checking with a qualified professional.
-
-"
-                    + "BUSINESS FIGURES
-" + analytics.summary());
+                    + "general information and recommend checking with a qualified professional.\n\n"
+                    + "BUSINESS FIGURES\n" + analytics.summary());
 
             Object rawHistory = request.get("history");
             if (rawHistory instanceof List<?> history) {
