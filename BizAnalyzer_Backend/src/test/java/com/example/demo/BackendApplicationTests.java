@@ -69,6 +69,15 @@ class BackendApplicationTests {
     }
 
     @Test
+    void productsNeedAName() throws Exception {
+        mvc.perform(post("/api/products").header("Authorization", login("staff", "test-staff-pass"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"costPrice\":10,\"sellingPrice\":20,\"stockQuantity\":1}"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"));
+    }
+
+    @Test
     void readAlertsAreNotRecreated() throws Exception {
         String token = login("staff", "test-staff-pass");
         String first = mvc.perform(get("/api/alerts").header("Authorization", token))
