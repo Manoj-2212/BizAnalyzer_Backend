@@ -2,6 +2,9 @@ package com.example.demo.config;
 
 import com.example.demo.model.*;
 import com.example.demo.repository.*;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
@@ -9,11 +12,18 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.util.*;
 
 @Component
 public class DataInitializer implements CommandLineRunner {
+    private static final Logger log = LoggerFactory.getLogger(DataInitializer.class);
+
+    @Value("${app.admin.password:}")
+    private String adminPassword;
+
+    @Value("${app.staff.password:}")
+    private String staffPassword;
+
     private final UserRepository userRepository;
     private final ProductRepository productRepository;
     private final SaleRepository saleRepository;
@@ -31,18 +41,46 @@ public class DataInitializer implements CommandLineRunner {
     @Override
     @Transactional
     public void run(String... args) {
-        User admin = userRepository.findByUsername("admin").orElseGet(() -> {
-            User u = new User(); u.setUsername("admin"); u.setEmail("admin@bizanalyzer.com");
-            u.setPassword(passwordEncoder.encode("admin123")); u.setRole(User.Role.ADMIN); u.setIsActive(true);
-            return userRepository.save(u);
-        });
-        if (!userRepository.existsByUsername("staff")) {
-            User u = new User(); u.setUsername("staff"); u.setEmail("staff@bizanalyzer.com");
-            u.setPassword(passwordEncoder.encode("staff123")); u.setRole(User.Role.STAFF); u.setIsActive(true); userRepository.save(u);
-        }
+        User admin = ensureAccount("admin", User.Role.ADMIN, adminPassword, "admin123");
+        ensureAccount("staff", User.Role.STAFF, staffPassword, "staff123");
         // Seed once, directly into the application database. Existing business data is never overwritten.
         if (productRepository.count() == 0) seedBusinessCatalog();
         if (saleRepository.count() == 0 && productRepository.count() > 0) seedSales(admin);
+    }
+
+    /**
+     * Creates the account if it is missing. If it still uses the old published
+     * default password and a new one is configured, the password is replaced.
+     */
+    private User ensureAccount(String username, User.Role role,
+                               String configuredPassword, String oldDefault) {
+        boolean configured = configuredPassword != null && !configuredPassword.isBlank();
+        User existing = userRepository.findByUsername(username).orElse(null);
+        if (existing != null) {
+            if (passwordEncoder.matches(oldDefault, existing.getPassword())) {
+                if (configured && !configuredPassword.equals(oldDefault)) {
+                    existing.setPassword(passwordEncoder.encode(configuredPassword));
+                    log.info("Replaced the default password of '{}'.", username);
+                    return userRepository.save(existing);
+                }
+                if (role == User.Role.ADMIN) {
+                    log.warn("'{}' still uses the published default password. Set ADMIN_PASSWORD.", username);
+                }
+            }
+            return existing;
+        }
+        String password = configuredPassword;
+        if (!configured) {
+            password = UUID.randomUUID().toString();
+            log.warn("Created '{}' with a one-time generated password: {}", username, password);
+        }
+        User user = new User();
+        user.setUsername(username);
+        user.setEmail(username + "@bizanalyzer.com");
+        user.setPassword(passwordEncoder.encode(password));
+        user.setRole(role);
+        user.setIsActive(true);
+        return userRepository.save(user);
     }
 
     private void seedBusinessCatalog() {

@@ -13,8 +13,4 @@ public interface AlertRepository extends JpaRepository<Alert, Long> {
     List<Alert> findAllByOrderByCreatedAtDesc();
 
     long countByIsReadFalse();
-
-    List<Alert> findByType(Alert.AlertType type);
-
-    boolean existsByTypeAndProductNameAndIsReadFalse(Alert.AlertType type, String productName);
 }
