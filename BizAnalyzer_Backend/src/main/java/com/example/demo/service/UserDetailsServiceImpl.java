@@ -39,6 +39,10 @@ public class UserDetailsServiceImpl implements UserDetailsService {
         return new org.springframework.security.core.userdetails.User(
                 user.getUsername(),
                 user.getPassword(),
+                !Boolean.FALSE.equals(user.getIsActive()),
+                true,
+                true,
+                true,
                 authorities
         );
     }
