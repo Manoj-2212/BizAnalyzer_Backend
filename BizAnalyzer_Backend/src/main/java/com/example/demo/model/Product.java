@@ -21,6 +21,9 @@ public class Product {
     private String supplier;
     private String description;
 
+    @Column(name = "image_url", length = 500)
+    private String imageUrl;
+
     @Column(name = "expiry_date")
     private java.time.LocalDate expiryDate;
 
@@ -85,6 +88,9 @@ public class Product {
 
     public Integer getLowStockThreshold() { return lowStockThreshold; }
     public void setLowStockThreshold(Integer lowStockThreshold) { this.lowStockThreshold = lowStockThreshold; }
+
+    public String getImageUrl() { return imageUrl; }
+    public void setImageUrl(String imageUrl) { this.imageUrl = imageUrl; }
 
     public String getUnit() { return unit; }
     public void setUnit(String unit) { this.unit = unit; }

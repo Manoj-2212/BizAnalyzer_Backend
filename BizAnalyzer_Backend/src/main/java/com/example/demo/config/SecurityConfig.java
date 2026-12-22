@@ -76,7 +76,7 @@ public class SecurityConfig {
                 .authenticationEntryPoint(
                     new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
             .authorizeHttpRequests(auth -> auth
-                .requestMatchers("/api/auth/**", "/error")
+                .requestMatchers("/api/auth/login", "/api/auth/health", "/error")
                     .permitAll()
                 .requestMatchers("/api/admin/**")
                     .hasRole("ADMIN")

@@ -1,16 +1,21 @@
 package com.example.demo.service;
 
+import com.example.demo.analytics.BusinessDataChanged;
+import com.example.demo.config.BusinessTime;
 import com.example.demo.dto.ProductRequest;
 import com.example.demo.exception.BusinessException;
 import com.example.demo.exception.ResourceNotFoundException;
 import com.example.demo.model.Product;
 import com.example.demo.repository.ProductRepository;
+import com.example.demo.repository.SaleRepository;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 public class ProductService {
@@ -18,19 +23,17 @@ public class ProductService {
     @Autowired
     private ProductRepository productRepository;
 
+    @Autowired
+    private SaleRepository saleRepository;
+
+    @Autowired
+    private ApplicationEventPublisher events;
+
     public Page<Product> getAllProducts(Pageable pageable, String category) {
         if (category != null && !category.isEmpty()) {
             return productRepository.findByCategoryAndActiveTrue(category, pageable);
         }
         return productRepository.findByActiveTrue(pageable);
-    }
-
-    public Page<Product> getAllProducts(Pageable pageable) {
-        return getAllProducts(pageable, null);
-    }
-
-    public List<Product> getAllProducts() {
-        return productRepository.findByActiveTrue(Pageable.unpaged()).getContent();
     }
 
     public Product getProductById(Long id) {
@@ -65,16 +68,23 @@ public class ProductService {
             request.getLowStockThreshold() != null
             ? request.getLowStockThreshold() : 10);
         product.setUnit(request.getUnit());
+        product.setImageUrl(request.getImageUrl() == null || request.getImageUrl().isBlank()
+            ? null : request.getImageUrl());
         product.setSku(request.getSku());
         product.setActive(true);
-        product.setCreatedAt(LocalDateTime.now());
-        product.setUpdatedAt(LocalDateTime.now());
+        product.setCreatedAt(BusinessTime.now());
+        product.setUpdatedAt(BusinessTime.now());
 
-        return productRepository.save(product);
+        return saved(product);
     }
 
     public Product updateProduct(Long id, ProductRequest request) {
         Product product = getProductById(id);
+        if (request.getSku() != null &&
+                productRepository.existsBySkuAndIdNot(request.getSku(), id)) {
+            throw new BusinessException(
+                "Product with SKU already exists: " + request.getSku());
+        }
 
         product.setName(request.getName());
         product.setCategory(request.getCategory());
@@ -88,17 +98,19 @@ public class ProductService {
         product.setStockQuantity(request.getStockQuantity());
         product.setLowStockThreshold(request.getLowStockThreshold());
         product.setUnit(request.getUnit());
+        product.setImageUrl(request.getImageUrl() == null || request.getImageUrl().isBlank()
+            ? null : request.getImageUrl());
         product.setSku(request.getSku());
-        product.setUpdatedAt(LocalDateTime.now());
+        product.setUpdatedAt(BusinessTime.now());
 
-        return productRepository.save(product);
+        return saved(product);
     }
 
     public void deleteProduct(Long id) {
         Product product = getProductById(id);
         product.setActive(false);
-        product.setUpdatedAt(LocalDateTime.now());
-        productRepository.save(product);
+        product.setUpdatedAt(BusinessTime.now());
+        saved(product);
     }
 
     public Product updateStock(Long id, Integer quantity) {
@@ -110,8 +122,20 @@ public class ProductService {
         }
         product.setStockQuantity(
             product.getStockQuantity() + quantity);
-        product.setUpdatedAt(LocalDateTime.now());
-        return productRepository.save(product);
+        product.setUpdatedAt(BusinessTime.now());
+        return saved(product);
+    }
+
+    private Product saved(Product product) {
+        Product result = productRepository.save(product);
+        events.publishEvent(new BusinessDataChanged());
+        return result;
+    }
+
+    /** Units sold over all time, by product id. */
+    public Map<Long, Long> getUnitsSold() {
+        return saleRepository.unitsSoldByProduct().stream().collect(Collectors.toMap(
+            row -> (Long) row[0], row -> ((Number) row[1]).longValue()));
     }
 
     public List<Product> getLowStockProducts() {

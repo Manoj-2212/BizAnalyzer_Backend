@@ -13,7 +13,7 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
 
     Page<Product> findByActiveTrue(Pageable pageable);
 
-    long countByActiveTrue();
+    List<Product> findAllByActiveTrue();
     
     Page<Product> findByCategoryAndActiveTrue(String category, Pageable pageable);
 
@@ -31,4 +31,6 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     List<String> findAllCategories();
 
     boolean existsBySku(String sku);
+
+    boolean existsBySkuAndIdNot(String sku, Long id);
 }
