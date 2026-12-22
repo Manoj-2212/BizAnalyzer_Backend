@@ -42,6 +42,16 @@ public class SaleService {
             SaleRequest request,
             String username) {
 
+        if (request.getItems() == null || request.getItems().isEmpty()) {
+            throw new BusinessException("Add at least one item to the sale.");
+        }
+        for (SaleRequest.SaleItemRequest item : request.getItems()) {
+            if (item.getProductId() == null || item.getQuantity() == null
+                    || item.getQuantity() < 1) {
+                throw new BusinessException("Each item needs a product and a quantity of at least 1.");
+            }
+        }
+
         User user = userRepository
             .findByUsername(username)
             .orElseThrow(() ->
@@ -262,9 +272,9 @@ public class SaleService {
         }
 
         stats.setTotalSales(
-            saleRepository.count());
+            saleRepository.countByIsDeletedFalse());
         stats.setTotalProducts(
-            productRepository.count());
+            productRepository.countByActiveTrue());
 
         try {
             BigDecimal totalRevenue =

@@ -124,7 +124,7 @@ public class ProductService {
 
     public List<Product> searchProducts(String name) {
         return productRepository
-            .findByNameContainingIgnoreCase(name);
+            .findByNameContainingIgnoreCaseAndActiveTrue(name);
     }
 
     public List<String> getAllCategories() {
