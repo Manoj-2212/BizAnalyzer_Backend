@@ -1,9 +1,12 @@
 package com.example.demo.controller;
 
+import com.example.demo.analytics.AnalyticsService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -30,6 +33,14 @@ public class ChatController {
     @Value("${groq.api.model:llama-3.1-8b-instant}")
     private String groqModel;
 
+    private static final Logger log = LoggerFactory.getLogger(ChatController.class);
+
+    private final AnalyticsService analytics;
+
+    public ChatController(AnalyticsService analytics) {
+        this.analytics = analytics;
+    }
+
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(20))
@@ -46,17 +57,20 @@ public class ChatController {
 
             ObjectNode payload = objectMapper.createObjectNode();
             payload.put("model", groqModel);
-            payload.put("temperature", 0.7);
-            payload.put("max_tokens", 700);
+            payload.put("temperature", 0.4);
+            payload.put("max_tokens", 1500);
+            if (groqModel.contains("gpt-oss")) payload.put("reasoning_effort", "low");
             ArrayNode messages = payload.putArray("messages");
 
             ObjectNode system = messages.addObject();
             system.put("role", "system");
             system.put("content", "You are an expert AI business assistant for a small-business sales and profit analyzer. "
                     + "Help with sales strategies, inventory, pricing, profit, GST basics and business growth. "
-                    + "Give clear, practical, concise answers. Do not claim to know the user's actual business figures "
-                    + "unless they are explicitly provided in the conversation. For tax or legal matters, give general "
-                    + "information and recommend checking with a qualified professional.");
+                    + "Give clear, practical, concise answers in plain text or simple markdown lists, without tables. "
+                    + "Amounts are in Indian rupees. Use the business figures below when they help, and say so when "
+                    + "a question needs data that is not there. Never invent figures. For tax or legal matters, give "
+                    + "general information and recommend checking with a qualified professional.\n\n"
+                    + "BUSINESS FIGURES\n" + analytics.summary());
 
             Object rawHistory = request.get("history");
             if (rawHistory instanceof List<?> history) {
@@ -113,8 +127,9 @@ public class ChatController {
             return ResponseEntity.status(HttpStatus.GATEWAY_TIMEOUT)
                     .body(Map.of("error", "The AI request was interrupted. Please try again."));
         } catch (Exception ex) {
+            log.error("AI assistant request failed", ex);
             return ResponseEntity.status(HttpStatus.BAD_GATEWAY)
-                    .body(Map.of("error", "AI assistant request failed: " + ex.getMessage()));
+                    .body(Map.of("error", "The AI assistant is unavailable right now. Please try again."));
         }
     }
 }

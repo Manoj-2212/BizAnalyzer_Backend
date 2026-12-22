@@ -41,33 +41,37 @@ public class DataInitializer implements CommandLineRunner {
     @Override
     @Transactional
     public void run(String... args) {
-        User admin = ensureAccount("admin", User.Role.ADMIN, adminPassword, "admin123");
-        ensureAccount("staff", User.Role.STAFF, staffPassword, "staff123");
+        User admin = ensureAccount("admin", User.Role.ADMIN, adminPassword);
+        ensureAccount("staff", User.Role.STAFF, staffPassword);
         // Seed once, directly into the application database. Existing business data is never overwritten.
         if (productRepository.count() == 0) seedBusinessCatalog();
         if (saleRepository.count() == 0 && productRepository.count() > 0) seedSales(admin);
     }
 
     /**
-     * Creates the account if it is missing. If it still uses the old published
-     * default password and a new one is configured, the password is replaced.
+     * Creates the account if it is missing. For the admin, a configured
+     * ADMIN_PASSWORD always wins, so changing it on the server and
+     * restarting is also the way to recover a lost password.
      */
-    private User ensureAccount(String username, User.Role role,
-                               String configuredPassword, String oldDefault) {
-        boolean configured = configuredPassword != null && !configuredPassword.isBlank();
+    private User ensureAccount(String username, User.Role role, String configuredPassword) {
+        configuredPassword = configuredPassword == null ? "" : configuredPassword.strip();
+        boolean configured = !configuredPassword.isEmpty();
         User existing = userRepository.findByUsername(username).orElse(null);
         if (existing != null) {
-            if (passwordEncoder.matches(oldDefault, existing.getPassword())) {
-                if (configured && !configuredPassword.equals(oldDefault)) {
-                    existing.setPassword(passwordEncoder.encode(configuredPassword));
-                    log.info("Replaced the default password of '{}'.", username);
-                    return userRepository.save(existing);
-                }
-                if (role == User.Role.ADMIN) {
-                    log.warn("'{}' still uses the published default password. Set ADMIN_PASSWORD.", username);
-                }
+            if (role != User.Role.ADMIN) return existing;
+            if (!configured) {
+                log.warn("ADMIN_PASSWORD is not set, so the '{}' password was left unchanged.", username);
+                return existing;
             }
-            return existing;
+            if (!passwordEncoder.matches(configuredPassword, existing.getPassword())) {
+                existing.setPassword(passwordEncoder.encode(configuredPassword));
+                log.info("The '{}' password was updated from ADMIN_PASSWORD.", username);
+            } else {
+                log.info("The '{}' password matches ADMIN_PASSWORD.", username);
+            }
+            existing.setRole(role);
+            existing.setIsActive(true);
+            return userRepository.save(existing);
         }
         String password = configuredPassword;
         if (!configured) {

@@ -5,7 +5,9 @@ import java.math.BigDecimal;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
 
 public class ProductRequest {
 
@@ -31,11 +33,20 @@ public class ProductRequest {
     @Min(value = 0, message = "Stock cannot be negative")
     private Integer stockQuantity;
 
+    @Min(value = 0, message = "Low stock level cannot be negative")
     private Integer lowStockThreshold;
+
+    @Size(max = 500, message = "Image link is too long")
+    @Pattern(regexp = "^$|https://\\S+", message = "Image link must start with https://")
+    private String imageUrl;
+
     private String unit;
     private String sku;
 
     public ProductRequest() {}
+
+    public String getImageUrl() { return imageUrl; }
+    public void setImageUrl(String imageUrl) { this.imageUrl = imageUrl; }
 
     public String getName() { return name; }
     public void setName(String name) { this.name = name; }

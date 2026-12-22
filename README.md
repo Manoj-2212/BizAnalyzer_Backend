@@ -14,7 +14,7 @@ The Maven project is in `BizAnalyzer_Backend/`.
 | `DB_USERNAME`, `DB_PASSWORD` | yes | Database login |
 | `JWT_SECRET` | yes | Random string, at least 32 characters |
 | `GROQ_API_KEY` | yes | Key for the AI assistant |
-| `ADMIN_PASSWORD` | recommended | Password for `admin`. Also replaces the old default on the next start |
+| `ADMIN_PASSWORD` | recommended | Password for `admin`. Applied on every start, so it also resets a lost password |
 | `STAFF_PASSWORD` | no | Password for the demo `staff` account (default `staff123`) |
 | `CORS_ALLOWED_ORIGINS` | no | Comma-separated frontend origins |
 | `GROQ_MODEL` | no | Groq model name |
@@ -39,6 +39,8 @@ All routes except `/api/auth/**` need an `Authorization: Bearer <token>` header.
 | --- | --- |
 | `POST /api/auth/login` | Sign in |
 | `/api/products` | Catalogue and stock (delete: admin only) |
-| `/api/sales` | Sales and dashboard totals (delete: admin only) |
+| `/api/sales` | Sales, with search, filters and paging (delete: admin only) |
+| `/api/analytics` | Dashboard and report figures by year and month |
+| `/api/admin/users` | Team accounts (admin only) |
 | `/api/alerts` | Stock alerts |
 | `POST /api/chat` | AI assistant |
