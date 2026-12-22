@@ -1,6 +1,7 @@
 package com.example.demo.service;
 
-import com.example.demo.dto.DashboardStats;
+import com.example.demo.analytics.BusinessDataChanged;
+import com.example.demo.config.BusinessTime;
 import com.example.demo.dto.SaleRequest;
 import com.example.demo.exception.BusinessException;
 import com.example.demo.exception.ResourceNotFoundException;
@@ -15,15 +16,15 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
+import jakarta.persistence.criteria.Predicate;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 @Service
 public class SaleService {
@@ -36,6 +37,9 @@ public class SaleService {
 
     @Autowired
     private UserRepository userRepository;
+
+    @Autowired
+    private ApplicationEventPublisher events;
 
     @Transactional
     public Sale createSale(
@@ -74,7 +78,7 @@ public class SaleService {
         if (request.getSaleDate() != null) {
             sale.setSaleDate(request.getSaleDate());
         } else {
-            sale.setSaleDate(LocalDateTime.now());
+            sale.setSaleDate(BusinessTime.now());
         }
 
         BigDecimal requestedDiscountPercent = request.getDiscountPercent() != null
@@ -85,6 +89,11 @@ public class SaleService {
         }
         sale.setDiscountPercent(requestedDiscountPercent);
 
+        if (request.getTaxPercent() != null &&
+                (request.getTaxPercent().signum() < 0 ||
+                request.getTaxPercent().compareTo(BigDecimal.valueOf(100)) > 0)) {
+            throw new BusinessException("GST must be between 0 and 100 percent.");
+        }
         if (request.getTaxPercent() != null) {
             sale.setTaxPercent(
                 request.getTaxPercent());
@@ -121,6 +130,10 @@ public class SaleService {
                         itemReq.getProductId()
                     )
                 );
+
+            if (Boolean.FALSE.equals(product.getActive())) {
+                throw new BusinessException(product.getName() + " is no longer sold.");
+            }
 
             if (product.getStockQuantity()
                     < itemReq.getQuantity()) {
@@ -198,180 +211,61 @@ public class SaleService {
         sale.setDiscountAmount(discountAmount);
         sale.setTaxAmount(taxAmount);
         sale.setTotalAmount(totalAmount);
-        // Profit reflects the discount granted to the customer.
-        sale.setProfit(totalProfit.subtract(discountAmount).max(BigDecimal.ZERO));
+        // The discount comes out of profit. A sale below cost is recorded as a loss.
+        sale.setProfit(totalProfit.subtract(discountAmount));
         sale.setStatus(Sale.SaleStatus.COMPLETED);
         sale.setInvoiceNumber("INV-" + System.currentTimeMillis());
 
-        return saleRepository.save(sale);
+        Sale saved = saleRepository.save(sale);
+        events.publishEvent(new BusinessDataChanged());
+        return saved;
     }
 
-    public Page<Sale> getAllSales(Pageable pageable) {
-        return saleRepository.findByIsDeletedFalse(pageable);
+    @Transactional(readOnly = true)
+    public Page<Sale> findSales(String search, Integer year,
+            Sale.PaymentMethod payment, Pageable pageable) {
+        Specification<Sale> filter = (sale, query, cb) -> {
+            List<Predicate> rules = new ArrayList<>();
+            rules.add(cb.isFalse(sale.get("isDeleted")));
+            if (search != null && !search.isBlank()) {
+                String text = "%" + search.trim().toLowerCase() + "%";
+                rules.add(cb.or(
+                    cb.like(cb.lower(sale.get("invoiceNumber")), text),
+                    cb.like(cb.lower(sale.get("customerName")), text),
+                    cb.like(sale.get("customerPhone"), text)));
+            }
+            if (year != null) {
+                LocalDateTime start = LocalDateTime.of(year, 1, 1, 0, 0);
+                rules.add(cb.greaterThanOrEqualTo(sale.<LocalDateTime>get("saleDate"), start));
+                rules.add(cb.lessThan(sale.<LocalDateTime>get("saleDate"), start.plusYears(1)));
+            }
+            if (payment != null) {
+                rules.add(cb.equal(sale.get("paymentMethod"), payment));
+            }
+            return cb.and(rules.toArray(new Predicate[0]));
+        };
+        return saleRepository.findAll(filter, pageable);
     }
 
     public Sale getSaleById(Long id) {
         return saleRepository.findById(id)
-            .orElseThrow(() ->
-                new ResourceNotFoundException(
-                    "Sale", "id", id
-                )
-            );
+            .filter(sale -> !Boolean.TRUE.equals(sale.getIsDeleted()))
+            .orElseThrow(() -> new ResourceNotFoundException("Sale", "id", id));
     }
 
-    public DashboardStats getDashboardStats() {
-        LocalDateTime startOfMonth =
-            LocalDate.now()
-                .withDayOfMonth(1)
-                .atStartOfDay();
-        LocalDateTime now = LocalDateTime.now();
-        LocalDateTime startOfDay =
-            LocalDate.now().atStartOfDay();
-
-        DashboardStats stats =
-            new DashboardStats();
-
-        try {
-            BigDecimal monthlyRevenue =
-                saleRepository.getTotalRevenue(
-                    startOfMonth, now);
-            stats.setMonthlyRevenue(
-                monthlyRevenue != null
-                    ? monthlyRevenue
-                    : BigDecimal.ZERO
-            );
-        } catch (Exception e) {
-            stats.setMonthlyRevenue(
-                BigDecimal.ZERO);
-        }
-
-        try {
-            BigDecimal monthlyProfit =
-                saleRepository.getTotalProfit(
-                    startOfMonth, now);
-            stats.setMonthlyProfit(
-                monthlyProfit != null
-                    ? monthlyProfit
-                    : BigDecimal.ZERO
-            );
-        } catch (Exception e) {
-            stats.setMonthlyProfit(
-                BigDecimal.ZERO);
-        }
-
-        try {
-            Long todaySales =
-                saleRepository.countSales(
-                    startOfDay, now);
-            stats.setTodaySales(
-                todaySales != null
-                    ? todaySales : 0L
-            );
-        } catch (Exception e) {
-            stats.setTodaySales(0L);
-        }
-
-        stats.setTotalSales(
-            saleRepository.countByIsDeletedFalse());
-        stats.setTotalProducts(
-            productRepository.countByActiveTrue());
-
-        try {
-            BigDecimal totalRevenue =
-                saleRepository.getTotalLifetimeRevenue();
-            stats.setTotalRevenue(
-                totalRevenue != null
-                    ? totalRevenue
-                    : BigDecimal.ZERO
-            );
-        } catch (Exception e) {
-            stats.setTotalRevenue(BigDecimal.ZERO);
-        }
-
-        try {
-            BigDecimal totalProfit =
-                saleRepository.getTotalLifetimeProfit();
-            stats.setTotalProfit(
-                totalProfit != null
-                    ? totalProfit
-                    : BigDecimal.ZERO
-            );
-        } catch (Exception e) {
-            stats.setTotalProfit(BigDecimal.ZERO);
-        }
-
-        try {
-            stats.setLowStockCount(
-                (long) productRepository
-                    .findLowStockProducts()
-                    .size()
-            );
-        } catch (Exception e) {
-            stats.setLowStockCount(0L);
-        }
-
-        try {
-            List<Map<String, Object>>
-                bestSellers = new ArrayList<>();
-            for (Object[] row : saleRepository
-                    .findBestSellers()) {
-                Map<String, Object> item =
-                    new HashMap<>();
-                item.put("name", row[0]);
-                item.put("quantity", row[1]);
-                bestSellers.add(item);
-            }
-            stats.setBestSellers(bestSellers);
-        } catch (Exception e) {
-            stats.setBestSellers(
-                new ArrayList<>());
-        }
-
-        int currentYear =
-            LocalDate.now().getYear();
-
-        try {
-            List<Map<String, Object>>
-                monthlySales = new ArrayList<>();
-            for (Object[] row : saleRepository
-                    .getMonthlySales(currentYear)) {
-                Map<String, Object> item =
-                    new HashMap<>();
-                item.put("month", row[0]);
-                item.put("revenue", row[1]);
-                monthlySales.add(item);
-            }
-            stats.setMonthlySalesChart(
-                monthlySales);
-        } catch (Exception e) {
-            stats.setMonthlySalesChart(
-                new ArrayList<>());
-        }
-
-        try {
-            List<Map<String, Object>>
-                monthlyProfit = new ArrayList<>();
-            for (Object[] row : saleRepository
-                    .getMonthlyProfit(currentYear)) {
-                Map<String, Object> item =
-                    new HashMap<>();
-                item.put("month", row[0]);
-                item.put("profit", row[1]);
-                monthlyProfit.add(item);
-            }
-            stats.setMonthlyProfitChart(
-                monthlyProfit);
-        } catch (Exception e) {
-            stats.setMonthlyProfitChart(
-                new ArrayList<>());
-        }
-
-        return stats;
-    }
-
-    public void deleteSale(Long id) {
+    @Transactional
+    public void deleteSale(Long id, boolean restoreStock) {
         Sale sale = getSaleById(id);
+        if (restoreStock) {
+            for (SaleItem item : sale.getItems()) {
+                Product product = item.getProduct();
+                if (product == null) continue;
+                product.setStockQuantity(product.getStockQuantity() + item.getQuantity());
+                productRepository.save(product);
+            }
+        }
         sale.setIsDeleted(true);
         saleRepository.save(sale);
+        events.publishEvent(new BusinessDataChanged());
     }
 }

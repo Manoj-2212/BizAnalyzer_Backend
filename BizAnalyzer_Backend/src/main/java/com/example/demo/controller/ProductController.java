@@ -14,10 +14,15 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 @RestController
 @RequestMapping("/api/products")
 public class ProductController {
+
+    private static final Set<String> SORT_FIELDS =
+        Set.of("id", "name", "sellingPrice", "stockQuantity");
 
     @Autowired
     private ProductService productService;
@@ -29,10 +34,17 @@ public class ProductController {
             @RequestParam(defaultValue = "id") String sortBy,
             @RequestParam(defaultValue = "desc") String sortDir,
             @RequestParam(required = false) String category) {
-        Sort sort = sortDir.equalsIgnoreCase(Sort.Direction.ASC.name()) ? Sort.by(sortBy).ascending()
-                : Sort.by(sortBy).descending();
-        Pageable pageable = PageRequest.of(page, size, sort);
+        Sort.Direction direction = "asc".equalsIgnoreCase(sortDir)
+            ? Sort.Direction.ASC : Sort.Direction.DESC;
+        String field = SORT_FIELDS.contains(sortBy) ? sortBy : "id";
+        Pageable pageable = PageRequest.of(Math.max(0, page),
+            Math.min(Math.max(1, size), 1000), Sort.by(direction, field));
         return ResponseEntity.ok(productService.getAllProducts(pageable, category));
+    }
+
+    @GetMapping("/units-sold")
+    public Map<Long, Long> getUnitsSold() {
+        return productService.getUnitsSold();
     }
 
     @GetMapping("/{id}")
